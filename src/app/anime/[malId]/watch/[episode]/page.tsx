@@ -96,25 +96,25 @@ export default async function WatchPage({ params, searchParams }: Props) {
 
   return (
     <div className="mx-auto max-w-[960px]">
-      <Button asChild variant="ghost" size="lg" className="-ml-3 mb-3 text-muted-foreground">
+      <Button asChild variant="ghost" size="lg" className="-ml-3 mb-2 max-w-full text-muted-foreground sm:mb-3">
         <Link href={`/anime/${malId}`}>
           <ArrowLeftIcon data-icon="inline-start" />
           <span className="truncate">{anime.title}</span>
         </Link>
       </Button>
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-3.5">
         <div className="min-w-0">
           <p className="text-sm font-semibold tracking-wide text-brand uppercase">Episodio {number}</p>
           <h1 className="text-2xl font-bold text-balance sm:text-3xl">{episode.title ?? `Episodio ${number}`}</h1>
         </div>
-        <nav aria-label="Lingua audio" className="flex rounded-lg border bg-muted p-1">
+        <nav aria-label="Lingua audio" className="flex rounded-lg border bg-muted p-1 max-sm:w-full">
           {STREAM_LANGUAGES.map((lang) => (
             <Link
               key={lang}
               href={watchHref(malId, number, lang)}
               aria-current={lang === language ? "page" : undefined}
-              className="inline-flex min-h-10 items-center rounded-md px-3.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+              className="inline-flex min-h-11 items-center justify-center rounded-md px-3.5 text-sm max-sm:flex-1 sm:min-h-10 font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
             >
               {STREAM_LANGUAGE_LABELS[lang]}
             </Link>
@@ -161,7 +161,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
           {prev ? (
             <Button asChild variant="outline" size="lg">
               <Link href={watchHref(malId, prev.number, language)}>
@@ -180,7 +180,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
           ) : null}
         </div>
         {currentSource && !showPicker && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground max-sm:w-full">
             Fonte: <span className="font-medium text-foreground">{currentSource.title}</span> ·{" "}
             <Link
               href={watchHref(malId, number, language, { fonte: "scegli" })}
@@ -242,7 +242,7 @@ async function SourcePicker({
           : `Risultati ${STREAM_LANGUAGE_LABELS[language]} su AnimeWorld.`}
       </p>
 
-      <form role="search" className="mb-4 flex gap-2" action={`/anime/${malId}/watch/${episode}`}>
+      <form role="search" className="mb-4 flex gap-2 max-[420px]:flex-col" action={`/anime/${malId}/watch/${episode}`}>
         {language !== "sub" && <input type="hidden" name="lingua" value={language} />}
         <input type="hidden" name="fonte" value="scegli" />
         <label htmlFor="source-search" className="sr-only">
@@ -286,10 +286,10 @@ async function SourcePicker({
             {results.map((r) => (
               <li
                 key={r.ref}
-                className={cn("flex min-h-15 items-center gap-4 px-4 py-2", r.ref === currentRef && "bg-brand-soft/60")}
+                className={cn("flex min-h-15 items-center gap-3 px-3.5 py-2 sm:gap-4 sm:px-4", r.ref === currentRef && "bg-brand-soft/60")}
               >
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{r.title}</p>
+                  <p className="font-medium break-words">{r.title}</p>
                   {r.episodes && <p className="text-sm text-muted-foreground tabular-nums">{r.episodes} episodi</p>}
                 </div>
                 <SourceChoiceForm

@@ -27,8 +27,8 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
   }, null);
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <form action={refreshAction}>
+    <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
+      <form action={refreshAction} className="contents">
         <SubmitButton variant="outline" size="lg" pendingLabel="Aggiorno…">
           <RefreshCwIcon data-icon="inline-start" />
           Aggiorna dati

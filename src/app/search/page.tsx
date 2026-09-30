@@ -102,14 +102,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                   href={`/anime/${anime.malId}`}
                   tabIndex={-1}
                   aria-hidden="true"
-                  className="relative aspect-2/3 w-33 shrink-0 self-start overflow-hidden rounded-lg bg-muted shadow-lg max-sm:w-26"
+                  className="relative aspect-2/3 h-full w-auto shrink-0 overflow-hidden max-sm:max-w-28 rounded-lg bg-muted shadow-lg"
                 >
                   {anime.imageUrl ? (
                     <Image
                       src={anime.imageUrl}
                       alt=""
                       fill
-                      sizes="(max-width: 640px) 104px, 132px"
+                      sizes="(max-width: 640px) 160px, 220px"
                       className="object-cover transition-transform duration-300 motion-safe:group-hover/result:scale-106"
                     />
                   ) : (

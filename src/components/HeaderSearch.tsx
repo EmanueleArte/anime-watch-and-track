@@ -13,7 +13,7 @@ export function HeaderSearch() {
 }
 
 // Compact pill that widens while focused (or while holding a query).
-// On small screens it collapses to an icon and, when focused, fills the header.
+// On phones it is always a full-width field beside the logo.
 function SearchField({ initial, autoFocus }: { initial: string; autoFocus: boolean }) {
   const [value, setValue] = useState(initial);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -23,9 +23,9 @@ function SearchField({ initial, autoFocus }: { initial: string; autoFocus: boole
       action="/search"
       role="search"
       data-filled={value ? "" : undefined}
-      className="group/search mr-1 flex min-w-0 flex-[0_1_190px] transition-[flex-basis] duration-300 ease-out focus-within:basis-[420px] data-filled:basis-[420px] max-sm:mr-0 max-sm:flex-[0_0_44px] max-sm:focus-within:flex-[1_1_auto]"
+      className="group/search mr-1 flex min-w-0 flex-[0_1_190px] transition-[flex-basis] duration-300 ease-out sm:focus-within:basis-[420px] sm:data-filled:basis-[420px] max-sm:mr-0 max-sm:flex-[1_1_0%]"
     >
-      <InputGroup className="h-10 rounded-full border-transparent bg-muted hover:border-input focus-within:bg-card focus-within:shadow-lg dark:bg-muted max-sm:bg-transparent max-sm:focus-within:bg-card">
+      <InputGroup className="h-10 rounded-xl border-transparent bg-muted hover:border-input focus-within:bg-card focus-within:shadow-lg dark:bg-muted">
         <InputGroupAddon className="pl-3.5 text-muted-foreground group-focus-within/search:text-brand">
           <SearchIcon className="size-[18px]" />
         </InputGroupAddon>
@@ -44,9 +44,9 @@ function SearchField({ initial, autoFocus }: { initial: string; autoFocus: boole
           autoComplete="off"
           autoFocus={autoFocus}
           required
-          className="text-base [&::-webkit-search-cancel-button]:hidden max-sm:cursor-pointer max-sm:text-transparent max-sm:placeholder:text-transparent max-sm:focus:cursor-text max-sm:focus:text-foreground max-sm:focus:placeholder:text-muted-foreground"
+          className="text-base [&::-webkit-search-cancel-button]:hidden"
         />
-        <InputGroupAddon align="inline-end" className="pr-2 max-sm:not-group-focus-within/search:hidden">
+        <InputGroupAddon align="inline-end" className="pr-2">
           {value && (
             <InputGroupButton
               size="icon-xs"

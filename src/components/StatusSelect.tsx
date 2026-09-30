@@ -3,6 +3,7 @@
 import { useId, useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 import { setStatusAction } from "@/actions/anime";
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WATCH_STATUSES, WATCH_STATUS_LABELS, type WatchStatus } from "@/types/anime";
@@ -14,6 +15,7 @@ export function StatusPicker({
   defaultValue,
   onValueChange,
   disabled,
+  className,
   ...props
 }: {
   id?: string;
@@ -22,6 +24,7 @@ export function StatusPicker({
   defaultValue?: WatchStatus;
   onValueChange?: (value: WatchStatus) => void;
   disabled?: boolean;
+  className?: string;
   "aria-label"?: string;
 }) {
   return (
@@ -32,7 +35,7 @@ export function StatusPicker({
       disabled={disabled}
       onValueChange={(v) => onValueChange?.(WATCH_STATUSES.find((s) => s === v) ?? "plan_to_watch")}
     >
-      <SelectTrigger id={id} className="min-w-44 font-semibold data-[size=default]:h-10" {...props}>
+      <SelectTrigger id={id} className={cn("min-w-44 font-semibold data-[size=default]:h-10", className)} {...props}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -63,11 +66,11 @@ export function StatusSelect({ malId, status }: { malId: number; status: WatchSt
   }
 
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="flex items-center gap-2.5 max-sm:w-full">
       <Label htmlFor={id} className="text-muted-foreground">
         Stato
       </Label>
-      <StatusPicker id={id} value={optimistic} onValueChange={change} />
+      <StatusPicker id={id} value={optimistic} onValueChange={change} className="max-sm:flex-1" />
     </div>
   );
 }

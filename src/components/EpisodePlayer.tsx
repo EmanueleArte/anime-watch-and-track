@@ -106,7 +106,7 @@ export function EpisodePlayer({
       onTimeUpdate={track}
       onEnded={() => writePosition(key, null)}
       onError={() => setFailed(true)}
-      className="aspect-video w-full rounded-xl bg-black shadow-lg"
+      className="aspect-video w-full rounded-xl bg-black shadow-lg max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none"
       aria-label={`Episodio ${episode}`}
     />
   );

@@ -22,9 +22,9 @@ export default async function LibraryPage({
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-bold sm:text-4xl">La mia lista</h1>
-        <Button asChild size="lg">
+      <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
+        <h1 className="text-2xl font-bold sm:text-4xl">La mia lista</h1>
+        <Button asChild size="lg" className="max-sm:hidden">
           <Link href="/search">
             <PlusIcon data-icon="inline-start" />
             Aggiungi anime
@@ -35,14 +35,14 @@ export default async function LibraryPage({
       {/* Links, not ARIA tabs: the selected status lives in the URL. */}
       <nav
         aria-label="Stato"
-        className="mb-7 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1 text-muted-foreground"
+        className="mb-5 grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 text-muted-foreground sm:mb-7 sm:flex sm:w-fit sm:max-w-full"
       >
         {WATCH_STATUSES.map((s) => (
           <Link
             key={s}
             href={`/?status=${s}`}
             aria-current={s === status ? "page" : undefined}
-            className="group/tab inline-flex min-h-9 items-center gap-2 rounded-md px-3.5 font-medium whitespace-nowrap transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+            className="group/tab inline-flex min-h-12 min-w-0 items-center justify-center gap-0.5 rounded-md px-1.5 text-sm font-medium whitespace-nowrap max-sm:flex-col sm:min-h-9 sm:gap-2 sm:px-3.5 sm:text-base transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
           >
             {WATCH_STATUS_LABELS[s]}
             <Badge
@@ -74,7 +74,7 @@ export default async function LibraryPage({
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-4 gap-y-5 max-[420px]:grid-cols-2 max-[420px]:gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-x-4 gap-y-5 max-[420px]:grid-cols-2 max-[420px]:gap-x-3 max-[420px]:gap-y-4">
           {animes.map((anime) => (
             <AnimeCard key={anime.id} anime={anime} />
           ))}

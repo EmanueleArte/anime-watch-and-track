@@ -83,11 +83,11 @@ export function EpisodeList({ malId, episodes }: { malId: number; episodes: Epis
               <li
                 key={ep.number}
                 className={cn(
-                  "flex min-h-13 items-center gap-4 px-3.5 transition-colors hover:bg-muted/60 max-sm:flex-wrap max-sm:gap-x-4 max-sm:pb-1.5",
+                  "flex min-h-13 items-center gap-4 px-3.5 transition-colors hover:bg-muted/60 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0 max-sm:pr-1",
                   !ep.released && "opacity-55",
                 )}
               >
-                <label htmlFor={id} className="flex min-h-13 min-w-0 flex-1 cursor-pointer items-center gap-3.5">
+                <label htmlFor={id} className="order-1 flex min-h-13 min-w-0 flex-1 cursor-pointer items-center gap-3.5">
                   <Checkbox
                     id={id}
                     checked={ep.watched}
@@ -104,27 +104,35 @@ export function EpisodeList({ malId, episodes }: { malId: number; episodes: Epis
                     {!ep.released && <EpisodeTag>non ancora uscito</EpisodeTag>}
                   </span>
                 </label>
-                <span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums max-sm:ml-21">
-                  {ep.airedLabel}
-                </span>
                 {ep.released && (
-                  <Button asChild variant="ghost" size="icon-lg" className="text-brand hover:bg-brand-soft hover:text-brand">
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="icon-lg"
+                    className="order-2 text-brand hover:bg-transparent hover:text-brand active:translate-y-0 sm:order-3 dark:hover:bg-transparent"
+                  >
                     <Link href={`/anime/${malId}/watch/${ep.number}`} aria-label={`Guarda l'episodio ${ep.number}`}>
-                      <PlayIcon className="fill-current" />
+                      <PlayIcon className="fill-current transition-transform duration-150 group-hover/button:scale-125 group-active/button:scale-90" />
                     </Link>
                   </Button>
                 )}
-                {!ep.watched && ep.number > 1 && (
-                  <Button
-                    variant="ghost"
-                    className="text-brand hover:bg-brand-soft hover:text-brand"
-                    onClick={() => run({ type: "upTo", number: ep.number })}
-                    aria-label={`Segna visti fino all'episodio ${ep.number}`}
-                  >
-                    <CheckCheckIcon data-icon="inline-start" />
-                    visti fino a qui
-                  </Button>
-                )}
+                {/* Second line on phones (date + bulk action); inline columns from sm up. */}
+                <div className="order-3 flex basis-full items-center justify-between gap-2 pr-2 pb-1 pl-[3.75rem] sm:contents sm:p-0">
+                  <span className="text-sm whitespace-nowrap text-muted-foreground tabular-nums sm:order-2">
+                    {ep.airedLabel}
+                  </span>
+                  {!ep.watched && ep.number > 1 && (
+                    <Button
+                      variant="ghost"
+                      className="text-brand hover:bg-brand-soft hover:text-brand sm:order-4"
+                      onClick={() => run({ type: "upTo", number: ep.number })}
+                      aria-label={`Segna visti fino all'episodio ${ep.number}`}
+                    >
+                      <CheckCheckIcon data-icon="inline-start" />
+                      visti fino a qui
+                    </Button>
+                  )}
+                </div>
               </li>
             );
           })}

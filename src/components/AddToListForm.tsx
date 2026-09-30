@@ -19,7 +19,7 @@ export function AddToListForm({ malId }: { malId: number }) {
   return (
     <form action={formAction} className="mt-auto flex flex-wrap items-center gap-2">
       <input type="hidden" name="malId" value={malId} />
-      <StatusPicker name="status" defaultValue="plan_to_watch" aria-label="Stato" />
+      <StatusPicker name="status" defaultValue="plan_to_watch" aria-label="Stato" className="max-sm:min-w-0 max-sm:flex-1" />
       <SubmitButton size="lg" pendingLabel="Aggiungo…">
         <PlusIcon data-icon="inline-start" />
         Aggiungi

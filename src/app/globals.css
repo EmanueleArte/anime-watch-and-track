@@ -155,6 +155,20 @@
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Touch screens: bring compact controls up to the 44px minimum target. */
+  @media (pointer: coarse) {
+    [data-slot="button"][data-size="lg"],
+    [data-slot="button"][data-size="default"],
+    [data-slot="select-trigger"] {
+      min-height: 2.75rem;
+    }
+    [data-slot="button"][data-size="icon-lg"],
+    [data-slot="button"][data-size="icon"] {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
   }
   body {
     @apply min-h-dvh bg-background text-foreground antialiased transition-colors duration-200;
