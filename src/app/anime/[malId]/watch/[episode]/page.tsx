@@ -1,0 +1,309 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  SearchIcon,
+  SearchXIcon,
+  VideoOffIcon,
+} from "lucide-react";
+import { EpisodePlayer } from "@/components/EpisodePlayer";
+import { SourceChoiceForm } from "@/components/SourceChoiceForm";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { getAnimeByMalId } from "@/lib/db/queries/animes";
+import { listEpisodes } from "@/lib/db/queries/episodes";
+import { getAnimeSource } from "@/lib/db/queries/sources";
+import type { AnimeWorldResult } from "@/lib/external/animeworld";
+import { ExternalApiError } from "@/lib/external/errors";
+import { resolveEpisodeStream, searchSources, type EpisodeStream } from "@/lib/streaming";
+import { cn } from "@/lib/utils";
+import { STREAM_LANGUAGES, STREAM_LANGUAGE_LABELS, type StreamLanguage } from "@/types/anime";
+
+type Params = { malId: string; episode: string };
+type SearchParams = { lingua?: string | string[]; fonte?: string | string[]; cerca?: string | string[] };
+type Props = { params: Promise<Params>; searchParams: Promise<SearchParams> };
+
+function parseId(value: string): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+  return id;
+}
+
+function single(value: string | string[] | undefined): string {
+  return typeof value === "string" ? value : "";
+}
+
+function parseLanguage(value: string): StreamLanguage {
+  return (STREAM_LANGUAGES as readonly string[]).includes(value) ? (value as StreamLanguage) : "sub";
+}
+
+function watchHref(malId: number, episode: number, language: StreamLanguage, extra: Record<string, string> = {}) {
+  const query = new URLSearchParams({ ...(language === "sub" ? {} : { lingua: language }), ...extra });
+  const qs = query.toString();
+  return `/anime/${malId}/watch/${episode}${qs ? `?${qs}` : ""}`;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof ExternalApiError ? error.message : "Qualcosa è andato storto, riprova";
+}
+
+// The video CDN may reject foreign referrers: send none from this page.
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { malId, episode } = await params;
+  const anime = getAnimeByMalId(parseId(malId));
+  return {
+    title: anime ? `${anime.title} · Ep. ${parseId(episode)}` : "Guarda",
+    referrer: "no-referrer",
+  };
+}
+
+export default async function WatchPage({ params, searchParams }: Props) {
+  const { malId: rawMalId, episode: rawEpisode } = await params;
+  const malId = parseId(rawMalId);
+  const number = parseId(rawEpisode);
+  const query = await searchParams;
+  const language = parseLanguage(single(query.lingua));
+  const picking = single(query.fonte) === "scegli";
+
+  const anime = getAnimeByMalId(malId);
+  if (!anime) notFound();
+  const episodes = listEpisodes(anime.id);
+  const index = episodes.findIndex((e) => e.number === number);
+  if (index === -1) notFound();
+  const episode = episodes[index];
+  const prev = episodes[index - 1];
+  const next = episodes[index + 1];
+
+  let stream: EpisodeStream | null = null;
+  let error: string | null = null;
+  if (!picking) {
+    try {
+      stream = await resolveEpisodeStream(malId, number, language);
+    } catch (e) {
+      console.error(e);
+      error = errorMessage(e);
+    }
+  }
+  const showPicker = picking || stream?.status === "unmatched";
+  const currentSource = stream && stream.status !== "unmatched" ? stream.source : getAnimeSource(anime.id, "animeworld", language);
+
+  return (
+    <div className="mx-auto max-w-[960px]">
+      <Button asChild variant="ghost" size="lg" className="-ml-3 mb-3 text-muted-foreground">
+        <Link href={`/anime/${malId}`}>
+          <ArrowLeftIcon data-icon="inline-start" />
+          <span className="truncate">{anime.title}</span>
+        </Link>
+      </Button>
+
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold tracking-wide text-brand uppercase">Episodio {number}</p>
+          <h1 className="text-2xl font-bold text-balance sm:text-3xl">{episode.title ?? `Episodio ${number}`}</h1>
+        </div>
+        <nav aria-label="Lingua audio" className="flex rounded-lg border bg-muted p-1">
+          {STREAM_LANGUAGES.map((lang) => (
+            <Link
+              key={lang}
+              href={watchHref(malId, number, lang)}
+              aria-current={lang === language ? "page" : undefined}
+              className="inline-flex min-h-10 items-center rounded-md px-3.5 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=page]:bg-background aria-[current=page]:text-foreground aria-[current=page]:shadow-sm"
+            >
+              {STREAM_LANGUAGE_LABELS[lang]}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      {error && (
+        <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
+          <CircleAlertIcon />
+          <AlertTitle>Video non disponibile</AlertTitle>
+          <AlertDescription>
+            <p>{error}</p>
+            <Link href={watchHref(malId, number, language)} className="font-medium underline underline-offset-4">
+              Riprova
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {stream?.status === "ok" && (
+        <EpisodePlayer
+          key={`${number}-${language}`}
+          src={stream.url}
+          malId={malId}
+          episode={number}
+          watched={episode.watchedAt !== null}
+        />
+      )}
+
+      {stream?.status === "missing" && (
+        <Empty className="aspect-video border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <VideoOffIcon />
+            </EmptyMedia>
+            <EmptyTitle>Episodio non ancora disponibile</EmptyTitle>
+            <EmptyDescription>
+              L&apos;episodio {number} non è presente su AnimeWorld in {STREAM_LANGUAGE_LABELS[language]}. Se la fonte
+              è sbagliata puoi cambiarla.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          {prev ? (
+            <Button asChild variant="outline" size="lg">
+              <Link href={watchHref(malId, prev.number, language)}>
+                <ChevronLeftIcon data-icon="inline-start" />
+                Ep. {prev.number}
+              </Link>
+            </Button>
+          ) : null}
+          {next ? (
+            <Button asChild size="lg">
+              <Link href={watchHref(malId, next.number, language)}>
+                Ep. {next.number}
+                <ChevronRightIcon data-icon="inline-end" />
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+        {currentSource && !showPicker && (
+          <p className="text-sm text-muted-foreground">
+            Fonte: <span className="font-medium text-foreground">{currentSource.title}</span> ·{" "}
+            <Link
+              href={watchHref(malId, number, language, { fonte: "scegli" })}
+              className="inline-flex min-h-11 items-center font-medium text-brand underline-offset-4 hover:underline"
+            >
+              Cambia fonte
+            </Link>
+          </p>
+        )}
+      </div>
+
+      {showPicker && (
+        <SourcePicker
+          malId={malId}
+          language={language}
+          episode={number}
+          keyword={single(query.cerca).trim().slice(0, 100) || anime.title}
+          unmatched={stream?.status === "unmatched"}
+          currentRef={currentSource?.ref ?? null}
+        />
+      )}
+    </div>
+  );
+}
+
+async function SourcePicker({
+  malId,
+  language,
+  episode,
+  keyword,
+  unmatched,
+  currentRef,
+}: {
+  malId: number;
+  language: StreamLanguage;
+  episode: number;
+  keyword: string;
+  unmatched: boolean;
+  currentRef: string | null;
+}) {
+  let results: AnimeWorldResult[] = [];
+  let error: string | null = null;
+  try {
+    results = await searchSources(keyword, language);
+  } catch (e) {
+    console.error(e);
+    error = errorMessage(e);
+  }
+  const doneHref = watchHref(malId, episode, language);
+
+  return (
+    <section aria-labelledby="source-heading" className="mt-8">
+      <h2 id="source-heading" className="text-xl font-semibold">
+        {unmatched ? "Anime non trovato su AnimeWorld" : "Scegli la fonte"}
+      </h2>
+      <p className="mt-1 mb-4 text-muted-foreground">
+        {unmatched
+          ? `Nessun risultato ${STREAM_LANGUAGE_LABELS[language]} corrisponde a questo anime. Cercalo e scegli quello giusto.`
+          : `Risultati ${STREAM_LANGUAGE_LABELS[language]} su AnimeWorld.`}
+      </p>
+
+      <form role="search" className="mb-4 flex gap-2" action={`/anime/${malId}/watch/${episode}`}>
+        {language !== "sub" && <input type="hidden" name="lingua" value={language} />}
+        <input type="hidden" name="fonte" value="scegli" />
+        <label htmlFor="source-search" className="sr-only">
+          Titolo su AnimeWorld
+        </label>
+        <Input id="source-search" name="cerca" defaultValue={keyword} className="h-10 flex-1" autoComplete="off" />
+        <Button type="submit" variant="outline" size="lg">
+          <SearchIcon data-icon="inline-start" />
+          Cerca
+        </Button>
+      </form>
+
+      {error && (
+        <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
+          <CircleAlertIcon />
+          <AlertTitle>Ricerca non disponibile</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {!error && results.length === 0 && (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SearchXIcon />
+            </EmptyMedia>
+            <EmptyTitle>Nessun risultato per &ldquo;{keyword}&rdquo;</EmptyTitle>
+            <EmptyDescription>Prova il titolo giapponese, quello inglese o meno parole.</EmptyDescription>
+          </EmptyHeader>
+          {!unmatched && (
+            <EmptyContent>
+              <Button asChild variant="outline">
+                <Link href={doneHref}>Torna al video</Link>
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      )}
+      {results.length > 0 && (
+        <Card className="gap-0 py-0 shadow-sm">
+          <ul className="divide-y">
+            {results.map((r) => (
+              <li
+                key={r.ref}
+                className={cn("flex min-h-15 items-center gap-4 px-4 py-2", r.ref === currentRef && "bg-brand-soft/60")}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{r.title}</p>
+                  {r.episodes && <p className="text-sm text-muted-foreground tabular-nums">{r.episodes} episodi</p>}
+                </div>
+                <SourceChoiceForm
+                  malId={malId}
+                  language={language}
+                  source={{ ref: r.ref, title: r.title }}
+                  doneHref={doneHref}
+                  current={r.ref === currentRef}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </section>
+  );
+}
