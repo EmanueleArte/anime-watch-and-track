@@ -1,8 +1,6 @@
 import "server-only";
-import type { StreamLanguage } from "@/types/anime";
+import type { StreamLanguage, StreamProvider } from "@/types/anime";
 import { db } from "../index.ts";
-
-export type StreamProvider = "animeworld";
 
 export type AnimeSource = { ref: string; title: string };
 

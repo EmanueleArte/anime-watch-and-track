@@ -51,7 +51,16 @@ export type Episode = EpisodeInfo & {
   watchedAt: string | null;
 };
 
-export const STREAM_LANGUAGES = ["sub", "dub"] as const;
+/** Streaming sites, in the order they are tried. */
+export const STREAM_PROVIDERS = ["animeworld", "animeunity"] as const;
+export type StreamProvider = (typeof STREAM_PROVIDERS)[number];
+
+export const STREAM_PROVIDER_LABELS: Record<StreamProvider, string> = {
+  animeworld: "AnimeWorld",
+  animeunity: "AnimeUnity",
+};
+
+export const STREAM_LANGUAGES =["sub", "dub"] as const;
 export type StreamLanguage = (typeof STREAM_LANGUAGES)[number];
 
 export const STREAM_LANGUAGE_LABELS: Record<StreamLanguage, string> = {

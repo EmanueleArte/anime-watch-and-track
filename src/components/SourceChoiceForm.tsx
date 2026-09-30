@@ -5,18 +5,20 @@ import { useRouter } from "next/navigation";
 import { CheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { chooseSourceAction } from "@/actions/streaming";
-import type { StreamLanguage } from "@/types/anime";
+import type { StreamLanguage, StreamProvider } from "@/types/anime";
 import { SubmitButton } from "./SubmitButton";
 
 export function SourceChoiceForm({
   malId,
   language,
+  provider,
   source,
   doneHref,
   current,
 }: {
   malId: number;
   language: StreamLanguage;
+  provider: StreamProvider;
   source: { ref: string; title: string };
   doneHref: string;
   current: boolean;
@@ -35,7 +37,8 @@ export function SourceChoiceForm({
     <form action={action}>
       <input type="hidden" name="malId" value={malId} />
       <input type="hidden" name="language" value={language} />
-      <input type="hidden" name="ref" value={source.ref} />
+      <input type="hidden" name="provider" value={provider} />
+      <input type="hidden" name="ref"value={source.ref} />
       <input type="hidden" name="title" value={source.title} />
       <SubmitButton
         variant={current ? "secondary" : "outline"}

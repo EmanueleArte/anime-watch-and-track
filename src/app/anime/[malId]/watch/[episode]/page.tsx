@@ -14,17 +14,22 @@ import { EpisodePlayer } from "@/components/EpisodePlayer";
 import { SourceChoiceForm } from "@/components/SourceChoiceForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { getAnimeByMalId } from "@/lib/db/queries/animes";
 import { listEpisodes } from "@/lib/db/queries/episodes";
-import { getAnimeSource } from "@/lib/db/queries/sources";
-import type { AnimeWorldResult } from "@/lib/external/animeworld";
 import { ExternalApiError } from "@/lib/external/errors";
-import { resolveEpisodeStream, searchSources, type EpisodeStream } from "@/lib/streaming";
+import { getCurrentSource, resolveEpisodeStream, searchSources, type EpisodeStream, type SourceResult } from "@/lib/streaming";
 import { cn } from "@/lib/utils";
-import { STREAM_LANGUAGES, STREAM_LANGUAGE_LABELS, type StreamLanguage } from "@/types/anime";
+import {
+  STREAM_LANGUAGES,
+  STREAM_LANGUAGE_LABELS,
+  STREAM_PROVIDER_LABELS,
+  type StreamLanguage,
+  type StreamProvider,
+} from "@/types/anime";
 
 type Params = { malId: string; episode: string };
 type SearchParams = { lingua?: string | string[]; fonte?: string | string[]; cerca?: string | string[] };
@@ -92,7 +97,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
     }
   }
   const showPicker = picking || stream?.status === "unmatched";
-  const currentSource = stream && stream.status !== "unmatched" ? stream.source : getAnimeSource(anime.id, "animeworld", language);
+  const currentSource = stream && stream.status !== "unmatched" ? stream : getCurrentSource(anime.id, language);
 
   return (
     <div className="mx-auto max-w-[960px]">
@@ -153,7 +158,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
             </EmptyMedia>
             <EmptyTitle>Episodio non ancora disponibile</EmptyTitle>
             <EmptyDescription>
-              L&apos;episodio {number} non è presente su AnimeWorld in {STREAM_LANGUAGE_LABELS[language]}. Se la fonte
+              L&apos;episodio {number} non è presente su {STREAM_PROVIDER_LABELS[stream.provider]} in {STREAM_LANGUAGE_LABELS[language]}. Se la fonte
               è sbagliata puoi cambiarla.
             </EmptyDescription>
           </EmptyHeader>
@@ -181,7 +186,8 @@ export default async function WatchPage({ params, searchParams }: Props) {
         </div>
         {currentSource && !showPicker && (
           <p className="text-sm text-muted-foreground max-sm:w-full">
-            Fonte: <span className="font-medium text-foreground">{currentSource.title}</span> ·{" "}
+            Fonte: <span className="font-medium text-foreground">{currentSource.source.title}</span> (
+            {STREAM_PROVIDER_LABELS[currentSource.provider]}) ·{" "}
             <Link
               href={watchHref(malId, number, language, { fonte: "scegli" })}
               className="inline-flex min-h-11 items-center font-medium text-brand underline-offset-4 hover:underline"
@@ -199,7 +205,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
           episode={number}
           keyword={single(query.cerca).trim().slice(0, 100) || anime.title}
           unmatched={stream?.status === "unmatched"}
-          currentRef={currentSource?.ref ?? null}
+          current={currentSource ? { provider: currentSource.provider, ref: currentSource.source.ref } : null}
         />
       )}
     </div>
@@ -212,16 +218,16 @@ async function SourcePicker({
   episode,
   keyword,
   unmatched,
-  currentRef,
+  current,
 }: {
   malId: number;
   language: StreamLanguage;
   episode: number;
   keyword: string;
   unmatched: boolean;
-  currentRef: string | null;
+  current: { provider: StreamProvider; ref: string } | null;
 }) {
-  let results: AnimeWorldResult[] = [];
+  let results: SourceResult[] = [];
   let error: string | null = null;
   try {
     results = await searchSources(keyword, language);
@@ -234,19 +240,19 @@ async function SourcePicker({
   return (
     <section aria-labelledby="source-heading" className="mt-8">
       <h2 id="source-heading" className="text-xl font-semibold">
-        {unmatched ? "Anime non trovato su AnimeWorld" : "Scegli la fonte"}
+        {unmatched ? "Anime non trovato" : "Scegli la fonte"}
       </h2>
       <p className="mt-1 mb-4 text-muted-foreground">
         {unmatched
           ? `Nessun risultato ${STREAM_LANGUAGE_LABELS[language]} corrisponde a questo anime. Cercalo e scegli quello giusto.`
-          : `Risultati ${STREAM_LANGUAGE_LABELS[language]} su AnimeWorld.`}
+          : `Risultati ${STREAM_LANGUAGE_LABELS[language]} su AnimeWorld e AnimeUnity.`}
       </p>
 
       <form role="search" className="mb-4 flex gap-2 max-[420px]:flex-col" action={`/anime/${malId}/watch/${episode}`}>
         {language !== "sub" && <input type="hidden" name="lingua" value={language} />}
         <input type="hidden" name="fonte" value="scegli" />
         <label htmlFor="source-search" className="sr-only">
-          Titolo su AnimeWorld
+          Titolo da cercare su AnimeWorld e AnimeUnity
         </label>
         <Input id="source-search" name="cerca" defaultValue={keyword} className="h-10 flex-1" autoComplete="off" />
         <Button type="submit" variant="outline" size="lg">
@@ -283,24 +289,31 @@ async function SourcePicker({
       {results.length > 0 && (
         <Card className="gap-0 py-0 shadow-sm">
           <ul className="divide-y">
-            {results.map((r) => (
+            {results.map((r) => {
+              const isCurrent = r.provider === current?.provider && r.ref === current.ref;
+              return (
               <li
-                key={r.ref}
-                className={cn("flex min-h-15 items-center gap-3 px-3.5 py-2 sm:gap-4 sm:px-4", r.ref === currentRef && "bg-brand-soft/60")}
+                key={`${r.provider}:${r.ref}`}
+                className={cn("flex min-h-15 items-center gap-3 px-3.5 py-2 sm:gap-4 sm:px-4", isCurrent && "bg-brand-soft/60")}
               >
                 <div className="min-w-0 flex-1">
                   <p className="font-medium break-words">{r.title}</p>
-                  {r.episodes && <p className="text-sm text-muted-foreground tabular-nums">{r.episodes} episodi</p>}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
+                    <Badge variant="secondary">{STREAM_PROVIDER_LABELS[r.provider]}</Badge>
+                    {r.episodes && <span>{r.episodes} episodi</span>}
+                  </p>
                 </div>
                 <SourceChoiceForm
                   malId={malId}
                   language={language}
+                  provider={r.provider}
                   source={{ ref: r.ref, title: r.title }}
                   doneHref={doneHref}
-                  current={r.ref === currentRef}
+                  current={isCurrent}
                 />
               </li>
-            ))}
+              );
+            })}
           </ul>
         </Card>
       )}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseEpisodes, parseSearchResponse, parseStreamUrl } from "./external/animeworld.ts";
+import * as unity from "./external/animeunity.ts";
 import { matchResult } from "./streaming.ts";
 
 describe("parseSearchResponse", () => {
@@ -71,5 +72,42 @@ describe("matchResult", () => {
 
   it("returns null without a match", () => {
     expect(matchResult(results, { anilistId: 5, malId: 5 }, "sub")).toBeNull();
+  });
+});
+
+describe("AnimeUnity", () => {
+  it("maps livesearch records", () => {
+    const results = unity.parseSearchResponse({
+      records: [
+        { id: 1469, title: null, title_eng: "Naruto", title_it: null, anilist_id: 20, mal_id: 20, dub: 0, real_episodes_count: 220 },
+        { id: 7, title: "Boruto", title_eng: null, anilist_id: null, mal_id: "9", dub: 1, episodes_count: 0 },
+        { id: 8, title: null, title_eng: null, title_it: null },
+      ],
+    });
+    expect(results).toEqual([
+      { ref: "1469", title: "Naruto", anilistId: 20, malId: 20, dub: false, episodes: "220" },
+      { ref: "7", title: "Boruto", anilistId: null, malId: 9, dub: true, episodes: null },
+    ]);
+    expect(unity.parseSearchResponse({ nope: 1 })).toEqual([]);
+  });
+
+  it("reads episode numbers and embed ids", () => {
+    expect([...unity.parseEpisodes({ episodes: [{ id: 28546, number: "1" }, { id: 9, number: 12.5 }] })]).toEqual([
+      ["1", "28546"],
+      ["12.5", "9"],
+    ]);
+    expect(unity.parseEpisodes({ episodes: "x" }).size).toBe(0);
+  });
+
+  it("extracts the video file", () => {
+    const html = "<script>window.downloadUrl = 'https://cdn.example.net/1080p.mp4?token=a&expires=1';</script>";
+    expect(unity.parseStreamUrl(html)).toBe("https://cdn.example.net/1080p.mp4?token=a&expires=1");
+    expect(unity.parseStreamUrl("window.downloadUrl = 'javascript:alert(1)'")).toBeNull();
+    expect(unity.parseStreamUrl("<div></div>")).toBeNull();
+  });
+
+  it("validates refs", () => {
+    expect(unity.animeUnityRefSchema.safeParse("1469").success).toBe(true);
+    expect(unity.animeUnityRefSchema.safeParse("../x").success).toBe(false);
   });
 });
