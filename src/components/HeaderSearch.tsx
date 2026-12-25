@@ -1,5 +1,6 @@
 "use client";
 
+import Form from "next/form";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { CornerDownLeftIcon, SearchIcon, XIcon } from "lucide-react";
@@ -19,7 +20,7 @@ function SearchField({ initial, autoFocus }: { initial: string; autoFocus: boole
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
-    <form
+    <Form
       action="/search"
       role="search"
       data-filled={value ? "" : undefined}
@@ -68,6 +69,6 @@ function SearchField({ initial, autoFocus }: { initial: string; autoFocus: boole
           </Kbd>
         </InputGroupAddon>
       </InputGroup>
-    </form>
+    </Form>
   );
 }

@@ -33,6 +33,7 @@ pnpm test           # test (Vitest)
 pnpm lint           # ESLint
 pnpm typecheck      # tsc --noEmit
 pnpm db:migrate     # applica le migrazioni SQLite
+docker compose up -d --build   # build e avvio in container su http://localhost:3000/anime
 ```
 
 Prima di considerare un task concluso: `pnpm typecheck && pnpm lint && pnpm test`.
@@ -58,6 +59,7 @@ data/                # file del database (in .gitignore)
 
 ## Next.js + React 19 — convenzioni
 
+- L'app è servita sotto **`/anime`** (`basePath` in `next.config.ts`, vale anche in dev). `Link`, `next/form`, `router`, `redirect` e `revalidatePath` vogliono percorsi **senza** prefisso; evitare `<a href="/...">` e `<form action="/...">` nativi, che non lo aggiungono.
 - **Server Components di default.** Aggiungere `"use client"` solo ai componenti che servono interattività (stato, eventi, hook del browser), e il più in basso possibile nell'albero.
 - Lettura dati: direttamente nei Server Components chiamando le funzioni in `lib/db/queries/`. Niente fetch verso la propria API per leggere dati.
 - Scrittura dati: **Server Actions** in `src/actions/`, poi `revalidatePath`/`revalidateTag` per aggiornare la UI. Route handler in `app/api/` solo se serve un endpoint HTTP vero.

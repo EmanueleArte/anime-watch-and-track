@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    image: anime-watch
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # Optional overrides, for when the sites change domain. Empty = default.
+      ANIMEWORLD_URL: ${ANIMEWORLD_URL:-}
+      ANIMEUNITY_URL: ${ANIMEUNITY_URL:-}
+    volumes:
+      - data:/app/data
+
+volumes:
+  data:
