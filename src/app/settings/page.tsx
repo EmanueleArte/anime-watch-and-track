@@ -23,7 +23,7 @@ export default function SettingsPage() {
               Fonti video
             </h2>
             <p className="mt-1 text-muted-foreground">
-              I siti in cui cercare gli episodi, provati dal primo all&apos;ultimo. Se un sito cambia indirizzo, aggiornalo qui.
+              I siti in cui cercare gli episodi, provati dal primo all&apos;ultimo per tutti gli anime. Se un sito cambia indirizzo, aggiornalo qui.
             </p>
           </div>
           <SiteFormDialog>

@@ -55,6 +55,7 @@ beforeEach(() => {
   const g = globalThis as unknown as { streamCache: { episodes: Map<string, unknown>; streams: Map<string, unknown> } };
   g.streamCache.episodes.clear();
   g.streamCache.streams.clear();
+  (globalThis as unknown as { unmatchedCache: Map<string, number> }).unmatchedCache.clear();
 });
 
 afterEach(() => {
@@ -163,6 +164,33 @@ describe("streaming over the configured sites", () => {
     await chooseSource(1, "sub", result.site.id, { ref: result.ref, title: result.title });
     expect(getCurrentSource(getAnimeByMalId(1)!.id, "sub")?.site.name).toBe("B");
     expect(await resolveEpisodeStream(1, 1, "sub")).toMatchObject({ status: "ok", site: { name: "B" } });
+  });
+
+  it("makes the chosen site the main one for every anime, even those matched elsewhere", async () => {
+    upsertAnime({ ...anime, malId: 2, title: "Other" }, "watching");
+    stubSites({ "a.test": { anilistId: 101 }, "b.test": { anilistId: 101 } });
+    expect(await resolveEpisodeStream(2, 1, "sub")).toMatchObject({ status: "ok", site: { name: "A" } });
+
+    await chooseSource(1, "sub", listSites()[1].id, { ref: "show.a1", title: "Show" });
+    expect(names()).toEqual(["B", "A", "C"]);
+    for (const malId of [1, 2]) {
+      expect(await resolveEpisodeStream(malId, 1, "sub")).toMatchObject({ status: "ok", site: { name: "B" } });
+    }
+  });
+
+  it("falls back when the main site lacks the anime, without searching it again each time", async () => {
+    const fetchMock = stubSites({ "a.test": { anilistId: 5 }, "b.test": { anilistId: 101 } });
+    const searches = () => fetchMock.mock.calls.filter(([u]) => String(u).startsWith("https://a.test/api/search")).length;
+    expect(await resolveEpisodeStream(1, 1, "sub")).toMatchObject({ status: "ok", site: { name: "B" } });
+    expect(searches()).toBe(1);
+    expect(await resolveEpisodeStream(1, 1, "sub")).toMatchObject({ status: "ok", site: { name: "B" } });
+    expect(searches()).toBe(1);
+  });
+
+  it("does not change the main site when the choice is rejected", async () => {
+    stubSites({ "b.test": { anilistId: 101 } });
+    await expect(chooseSource(1, "sub", listSites()[1].id, { ref: "gone.x", title: "X" })).rejects.toThrow();
+    expect(names()).toEqual(["A", "B", "C"]);
   });
 
   it("rejects a ref of the wrong format and an unknown site", async () => {

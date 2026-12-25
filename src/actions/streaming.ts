@@ -21,8 +21,9 @@ export async function chooseSourceAction(_prev: ActionState, formData: FormData)
   const parsed = sourceSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: "Dati non validi" };
   const { malId, language, siteId, ref, title } = parsed.data;
+  let siteName: string;
   try {
-    await chooseSource(malId, language, siteId, { ref, title });
+    siteName = (await chooseSource(malId, language, siteId, { ref, title })).name;
   } catch (error) {
     console.error(error);
     return {
@@ -30,6 +31,7 @@ export async function chooseSourceAction(_prev: ActionState, formData: FormData)
       message: error instanceof ExternalApiError ? error.message : "Qualcosa è andato storto, riprova",
     };
   }
-  revalidatePath(`/anime/${malId}`, "layout");
-  return { ok: true, message: "Fonte salvata" };
+  // The site becomes the main one everywhere: settings and the other anime change too.
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${siteName} è ora la fonte principale per tutti gli anime` };
 }

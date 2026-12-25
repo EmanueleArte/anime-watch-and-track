@@ -28,12 +28,3 @@ export function deleteAnimeSource(animeId: number, siteId: number, language: Str
     language,
   );
 }
-
-/** Forgets the matches on every site but one. */
-export function deleteOtherAnimeSources(animeId: number, siteId: number, language: StreamLanguage): void {
-  db.prepare("DELETE FROM anime_sources WHERE anime_id = ? AND site_id <> ? AND language = ?").run(
-    animeId,
-    siteId,
-    language,
-  );
-}

@@ -59,6 +59,17 @@ export function deleteSite(id: number): void {
   db.prepare("DELETE FROM stream_sites WHERE id = ?").run(id);
 }
 
+function saveOrder(ids: number[]): void {
+  const update = db.prepare("UPDATE stream_sites SET position = ? WHERE id = ?");
+  ids.forEach((id, i) => update.run(i + 1, id));
+}
+
+/** Puts a site first, keeping the order of the others. Call it inside a transaction. */
+export function makeSitePrimary(id: number): void {
+  const others = listSites().map((s) => s.id).filter((siteId) => siteId !== id);
+  saveOrder([id, ...others]);
+}
+
 /** Moves a site one place up or down in the order. */
 export function moveSite(id: number, direction: "up" | "down"): void {
   transaction(() => {
@@ -67,7 +78,6 @@ export function moveSite(id: number, direction: "up" | "down"): void {
     const to = direction === "up" ? from - 1 : from + 1;
     if (from === -1 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to], ids[from]];
-    const update = db.prepare("UPDATE stream_sites SET position = ? WHERE id = ?");
-    ids.forEach((siteId, i) => update.run(i + 1, siteId));
+    saveOrder(ids);
   });
 }

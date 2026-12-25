@@ -3,14 +3,8 @@ import type { z } from "zod";
 import type { Anime, StreamEngine, StreamLanguage, StreamSite } from "@/types/anime";
 import { transaction } from "./db/index.ts";
 import { getAnimeByMalId } from "./db/queries/animes.ts";
-import { getSite, listEnabledSites } from "./db/queries/sites.ts";
-import {
-  deleteAnimeSource,
-  deleteOtherAnimeSources,
-  getAnimeSource,
-  setAnimeSource,
-  type AnimeSource,
-} from "./db/queries/sources.ts";
+import { getSite, listEnabledSites, makeSitePrimary } from "./db/queries/sites.ts";
+import { deleteAnimeSource, getAnimeSource, setAnimeSource, type AnimeSource } from "./db/queries/sources.ts";
 import * as animeunity from "./external/animeunity.ts";
 import * as animeworld from "./external/animeworld.ts";
 import { ExternalApiError, NotFoundError } from "./external/errors.ts";
@@ -18,6 +12,7 @@ import { syncAnime } from "./library.ts";
 
 const EPISODES_TTL_MS = 30 * 60 * 1000;
 const STREAM_TTL_MS = 60 * 60 * 1000;
+const UNMATCHED_TTL_MS = 30 * 60 * 1000;
 
 /** A search hit on one of the streaming sites. */
 export type SourceResult = {
@@ -55,8 +50,11 @@ const ENGINES: Record<StreamEngine, EngineApi> = {
 type Cached<T> = { value: T; expires: number };
 const g = globalThis as unknown as {
   streamCache?: { episodes: Map<string, Cached<Map<string, string>>>; streams: Map<string, Cached<string>> };
+  unmatchedCache?: Map<string, number>;
 };
 const cache = (g.streamCache ??= { episodes: new Map(), streams: new Map() });
+/** Searches that found nothing, with their expiry: the main site is not asked again at every episode. */
+const unmatched = (g.unmatchedCache ??= new Map());
 
 async function cached<T>(map: Map<string, Cached<T>>, key: string, ttl: number, load: () => Promise<T>): Promise<T> {
   const hit = map.get(key);
@@ -140,8 +138,13 @@ async function resolveFromSite(
     }
   }
   if (!source) {
+    const key = `${site.url}:${anime.malId}:${language}`;
+    if ((unmatched.get(key) ?? 0) > Date.now()) return { status: "unmatched" };
     source = await findSource(site, anime, language);
-    if (!source) return { status: "unmatched" };
+    if (!source) {
+      unmatched.set(key, Date.now() + UNMATCHED_TTL_MS);
+      return { status: "unmatched" };
+    }
     setAnimeSource(anime.id, site.id, language, source);
   }
   episodes ??= await episodesOf(site, source.ref);
@@ -167,8 +170,8 @@ export function getCurrentSource(
 }
 
 /**
- * Finds the video for an episode. Sites with a stored match go first, then the others in the order set by the user;
- * a site that is down or lacks the episode hands over to the next one.
+ * Finds the video for an episode, trying the sites in the order set by the user, main one first;
+ * a site that is down, lacks the anime or lacks the episode hands over to the next one.
  */
 export async function resolveEpisodeStream(
   malId: number,
@@ -176,12 +179,10 @@ export async function resolveEpisodeStream(
   language: StreamLanguage,
 ): Promise<EpisodeStream> {
   const anime = await loadAnime(malId);
-  const stored = (s: StreamSite) => (getAnimeSource(anime.id, s.id, language) ? 0 : 1);
-  const order = enabledSites().sort((a, b) => stored(a) - stored(b));
 
   let missing: EpisodeStream | null = null;
   let failure: ExternalApiError | null = null;
-  for (const site of order) {
+  for (const site of enabledSites()) {
     try {
       const result = await resolveFromSite(site, anime, episode, language);
       if (result.status === "ok") return result;
@@ -211,12 +212,13 @@ export async function searchSources(keyword: string, language: StreamLanguage): 
   return settled.flatMap((s) => (s.status === "fulfilled" ? s.value : []));
 }
 
+/** Saves the entry picked for an anime and makes its site the main one for every anime. */
 export async function chooseSource(
   malId: number,
   language: StreamLanguage,
   siteId: number,
   source: AnimeSource,
-): Promise<void> {
+): Promise<StreamSite> {
   const anime = getAnimeByMalId(malId);
   if (!anime) throw new NotFoundError("Anime non presente in lista");
   const site = getSite(siteId);
@@ -226,9 +228,9 @@ export async function chooseSource(
   await episodesOf(site, source.ref);
   transaction(() => {
     setAnimeSource(anime.id, site.id, language, source);
-    // The choice wins over matches found automatically on the other sites.
-    deleteOtherAnimeSources(anime.id, site.id, language);
+    makeSitePrimary(site.id);
   });
+  return site;
 }
 
 /** Throws unless the site answers and its search can be read. */

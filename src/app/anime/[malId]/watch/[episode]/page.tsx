@@ -272,7 +272,8 @@ async function SourcePicker({
       <p className="mt-1 mb-4 text-muted-foreground">
         {unmatched
           ? `Nessun risultato ${STREAM_LANGUAGE_LABELS[language]} corrisponde a questo anime. Cercalo e scegli quello giusto.`
-          : `Risultati ${STREAM_LANGUAGE_LABELS[language]}${siteNames && ` su ${siteNames}`}.`}
+          : `Risultati ${STREAM_LANGUAGE_LABELS[language]}${siteNames && ` su ${siteNames}`}.`}{" "}
+        Il sito che scegli diventa la fonte principale per tutti gli anime.
       </p>
 
       <Form role="search" className="mb-4 flex gap-2 max-[420px]:flex-col" action={`/anime/${malId}/watch/${episode}`}>
