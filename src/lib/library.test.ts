@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnimeInfo, EpisodeInfo } from "@/types/anime";
 import { db } from "./db/index.ts";
 import { countAnimesByStatus, getAnimeByMalId, upsertAnime } from "./db/queries/animes.ts";
@@ -6,11 +6,15 @@ import { listEpisodes } from "./db/queries/episodes.ts";
 import {
   changeStatus,
   isStale,
+  needsEpisodeSync,
   parseSqliteDate,
   releasedEpisodeCount,
+  saveEpisodes,
   saveSyncData,
   setWatched,
   setWatchedUpTo,
+  syncEpisodes,
+  syncEpisodesInBackground,
 } from "./library.ts";
 
 function info(overrides: Partial<AnimeInfo> = {}): AnimeInfo {
@@ -85,6 +89,66 @@ describe("saveSyncData", () => {
   it("marks every episode watched when added as completed", () => {
     saveSyncData({ info: info(), episodes: episodes(3) }, "completed");
     expect(getAnimeByMalId(1)!.watchedCount).toBe(3);
+  });
+});
+
+describe("episode details", () => {
+  const first = () => listEpisodes(getAnimeByMalId(1)!.id)[0];
+
+  beforeEach(() => {
+    (globalThis as unknown as { nextEpisodeSync: Map<number, number> }).nextEpisodeSync.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("completes numbered episodes, keeping what was watched and what is missing upstream", () => {
+    saveSyncData({ info: info(), episodes: [] }, "watching");
+    setWatched(1, 1, true);
+    saveEpisodes(1, [{ number: 1, title: "One", airedAt: "2020-01-01", filler: true, recap: false }]);
+    expect(first()).toMatchObject({ title: "One", airedAt: "2020-01-01", filler: true });
+    saveEpisodes(1, [{ number: 1, title: null, airedAt: null, filler: true, recap: false }]);
+    expect(first()).toMatchObject({ title: "One", airedAt: "2020-01-01" });
+    expect(first().watchedAt).not.toBeNull();
+    expect(getAnimeByMalId(1)!.episodeCount).toBe(3);
+  });
+
+  it("marks episodes watched when the anime was completed before any was known", () => {
+    saveSyncData({ info: info({ totalEpisodes: null }), episodes: [] }, "completed");
+    saveEpisodes(1, episodes(2));
+    expect(getAnimeByMalId(1)).toMatchObject({ episodeCount: 2, watchedCount: 2 });
+  });
+
+  it("ignores an anime removed in the meantime", () => {
+    expect(() => saveEpisodes(999, episodes(2))).not.toThrow();
+  });
+
+  it("reads every page from Tenrai, then waits before looking again", async () => {
+    saveSyncData({ info: info(), episodes: [] }, "watching");
+    const due = () => needsEpisodeSync(getAnimeByMalId(1)!, listEpisodes(getAnimeByMalId(1)!.id));
+    expect(due()).toBe(true);
+    vi.stubGlobal("fetch", async (input: string) => {
+      const page = Number(new URL(input).searchParams.get("page"));
+      const data = [{ mal_id: page, title: `Title ${page}`, aired: "2020-01-01T00:00:00+00:00", filler: page === 2 }];
+      return Response.json({ data, pagination: { has_next_page: page < 2 } });
+    });
+    await syncEpisodes(1);
+    expect(listEpisodes(getAnimeByMalId(1)!.id).map((e) => [e.title, e.filler])).toEqual([
+      ["Title 1", false],
+      ["Title 2", true],
+      [null, false],
+    ]);
+    expect(due()).toBe(false);
+  });
+
+  it("does not fail in the background when Tenrai is unavailable", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    saveSyncData({ info: info(), episodes: [] }, "watching");
+    vi.stubGlobal("fetch", async () => new Response("", { status: 404 }));
+    await syncEpisodesInBackground(1);
+    expect(log).toHaveBeenCalledOnce();
+    expect(getAnimeByMalId(1)!.episodeCount).toBe(3);
   });
 });
 

@@ -3,11 +3,13 @@ import { z } from "zod";
 import type { EpisodeInfo } from "@/types/anime";
 import { ExternalApiError } from "./errors.ts";
 
-// Jikan: unofficial MyAnimeList REST API, used only for episode titles and air dates.
-// Limits: 3 req/s and 60 req/min, no key needed. Often unavailable when MyAnimeList is down.
-const BASE_URL = "https://api.jikan.moe/v4";
-const MIN_INTERVAL_MS = 400;
-const MAX_ATTEMPTS = 3;
+// Tenrai: unofficial MyAnimeList REST API (Jikan v4 format), used only for episode titles, air dates and tags.
+// Limits: 4 req/s and 120 req/min, no key needed.
+const BASE_URL = "https://api.tenrai.org/v1";
+const MIN_INTERVAL_MS = 300;
+const TIMEOUT_MS = 5_000;
+const MAX_ATTEMPTS = 2;
+const MAX_RETRY_DELAY_MS = 5_000;
 const MAX_EPISODE_PAGES = 20; // 100 episodes per page
 
 const episodesResponseSchema = z.object({
@@ -34,18 +36,20 @@ async function throttle(): Promise<void> {
 async function get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let delay = 1000;
     await throttle();
     try {
-      const res = await fetch(`${BASE_URL}${path}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(`${BASE_URL}${path}`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (res.ok) return schema.parse(await res.json());
-      lastError = new Error(`Jikan responded ${res.status}`);
+      lastError = new Error(`Tenrai responded ${res.status}`);
       if (res.status !== 429 && res.status < 500) break;
+      delay = Math.min(Number(res.headers.get("retry-after")) * 1000 || delay, MAX_RETRY_DELAY_MS);
     } catch (error) {
       lastError = error;
     }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    if (attempt < MAX_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, delay));
   }
-  throw new ExternalApiError("MyAnimeList non raggiungibile, riprova tra poco", { cause: lastError });
+  throw new ExternalApiError("Tenrai non raggiungibile, riprova tra poco", { cause: lastError });
 }
 
 export async function fetchEpisodes(malId: number): Promise<EpisodeInfo[]> {

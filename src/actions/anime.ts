@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { deleteAnime } from "@/lib/db/queries/animes";
 import { ExternalApiError } from "@/lib/external/errors";
-import { changeStatus, setWatched, setWatchedUpTo, syncAnime } from "@/lib/library";
+import { changeStatus, setWatched, setWatchedUpTo, syncAnime, syncEpisodes, syncEpisodesInBackground } from "@/lib/library";
 import { WATCH_STATUSES, type WatchStatus } from "@/types/anime";
 
 const malIdSchema = z.coerce.number().int().positive();
@@ -35,6 +36,7 @@ export async function addAnimeAction(_prev: ActionState, formData: FormData): Pr
     console.error(error);
     return { ok: false, message: errorMessage(error) };
   }
+  after(() => syncEpisodesInBackground(parsed.data.malId));
   revalidateAnime(parsed.data.malId);
   revalidatePath("/search");
   return { ok: true, message: "Aggiunto alla lista" };
@@ -50,8 +52,15 @@ export async function refreshAnimeAction(malId: number): Promise<ActionState> {
     console.error(error);
     return { ok: false, message: errorMessage(error) };
   }
+  let message = "Dati aggiornati";
+  try {
+    await syncEpisodes(id);
+  } catch (error) {
+    console.error(error);
+    message = "Dati aggiornati, ma i titoli degli episodi non sono disponibili ora";
+  }
   revalidateAnime(id);
-  return { ok: true, message: "Dati aggiornati" };
+  return { ok: true, message };
 }
 
 export async function setStatusAction(malId: number, status: WatchStatus): Promise<void> {

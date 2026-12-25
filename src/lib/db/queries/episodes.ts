@@ -27,14 +27,14 @@ export function listEpisodes(animeId: number): Episode[] {
   }));
 }
 
-/** Inserts or refreshes episode metadata, keeping the watched state. Call inside a transaction. */
+/** Inserts or refreshes episode metadata, keeping the watched state and what the new data lacks. Call inside a transaction. */
 export function upsertEpisodes(animeId: number, episodes: EpisodeInfo[]): void {
   const stmt = db.prepare(
     `INSERT INTO episodes (anime_id, number, title, aired_at, filler, recap)
      VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (anime_id, number) DO UPDATE SET
-       title = excluded.title,
-       aired_at = excluded.aired_at,
+       title = COALESCE(excluded.title, title),
+       aired_at = COALESCE(excluded.aired_at, aired_at),
        filler = excluded.filler,
        recap = excluded.recap,
        updated_at = datetime('now')`,

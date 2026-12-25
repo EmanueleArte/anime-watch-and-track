@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { ClockIcon, PlayIcon, TvIcon } from "lucide-react";
 import { AddToListForm } from "@/components/AddToListForm";
 import { AiringBadge } from "@/components/AiringBadge";
@@ -14,7 +15,7 @@ import { listEpisodes } from "@/lib/db/queries/episodes";
 import { fetchAnime } from "@/lib/external/anilist";
 import { NotFoundError } from "@/lib/external/errors";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { isStale, syncAnime } from "@/lib/library";
+import { isStale, needsEpisodeSync, syncAnime, syncEpisodesInBackground } from "@/lib/library";
 import { cn } from "@/lib/utils";
 import type { Anime, AnimeInfo, Episode } from "@/types/anime";
 
@@ -155,7 +156,10 @@ export default async function AnimePage({ params }: Props) {
     );
   }
 
-  const episodes = toEpisodeItems(anime, listEpisodes(anime.id));
+  const stored = listEpisodes(anime.id);
+  // Shown from the next visit: the page never waits for titles and dates.
+  if (needsEpisodeSync(anime, stored)) after(() => syncEpisodesInBackground(malId));
+  const episodes = toEpisodeItems(anime, stored);
   const released = episodes.filter((e) => e.released);
   // First unwatched released episode, or the first one when starting over.
   const upNext = released.find((e) => !e.watched) ?? released[0];

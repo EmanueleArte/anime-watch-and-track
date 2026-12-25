@@ -1,5 +1,5 @@
 import "server-only";
-import type { Anime, AnimeInfo, EpisodeInfo, WatchStatus } from "@/types/anime";
+import type { Anime, AnimeInfo, Episode, EpisodeInfo, WatchStatus } from "@/types/anime";
 import { transaction } from "./db/index.ts";
 import { getAnimeByMalId, setAnimeStatus, upsertAnime } from "./db/queries/animes.ts";
 import {
@@ -10,9 +10,14 @@ import {
   upsertEpisodes,
 } from "./db/queries/episodes.ts";
 import { fetchAnime } from "./external/anilist.ts";
-import { fetchEpisodes } from "./external/jikan.ts";
+import { fetchEpisodes } from "./external/tenrai.ts";
 
 const STALE_AFTER_MS = 6 * 60 * 60 * 1000;
+const EPISODES_RETRY_MS = 10 * 60 * 1000;
+
+const g = globalThis as unknown as { nextEpisodeSync?: Map<number, number> };
+/** When the episode details of an anime may be downloaded again without being asked, by MyAnimeList id. */
+const nextEpisodeSync = (g.nextEpisodeSync ??= new Map());
 
 /** SQLite `datetime('now')` values are UTC without a zone marker. */
 export function parseSqliteDate(value: string): Date {
@@ -35,16 +40,6 @@ export function releasedEpisodeCount(info: AnimeInfo, episodes: EpisodeInfo[]): 
 
 export type SyncData = { info: AnimeInfo; episodes: EpisodeInfo[] };
 
-/** Downloads anime info (with next air date) and episode list. Only the anime info is mandatory. */
-export async function fetchSyncData(malId: number): Promise<SyncData> {
-  const [info, episodes] = await Promise.all([
-    fetchAnime(malId),
-    // The episode list endpoint is often unavailable upstream: fall back to numbered episodes.
-    fetchEpisodes(malId).catch(() => [] as EpisodeInfo[]),
-  ]);
-  return { info, episodes };
-}
-
 /** Stores synced data. `statusIfNew` applies only when the anime is not yet in the library. */
 export function saveSyncData({ info, episodes }: SyncData, statusIfNew: WatchStatus): void {
   transaction(() => {
@@ -56,8 +51,43 @@ export function saveSyncData({ info, episodes }: SyncData, statusIfNew: WatchSta
   });
 }
 
+/** Downloads and stores the anime with numbered episodes only: their details come from `syncEpisodes`. */
 export async function syncAnime(malId: number, statusIfNew: WatchStatus): Promise<void> {
-  saveSyncData(await fetchSyncData(malId), statusIfNew);
+  saveSyncData({ info: await fetchAnime(malId), episodes: [] }, statusIfNew);
+}
+
+/** Adds titles, dates and tags to the episodes of a library anime. */
+export function saveEpisodes(malId: number, episodes: EpisodeInfo[]): void {
+  transaction(() => {
+    const anime = getAnimeByMalId(malId);
+    if (!anime) return; // removed while downloading
+    upsertEpisodes(anime.id, episodes);
+    ensureEpisodeRange(anime.id, releasedEpisodeCount(anime, episodes));
+    // Added as completed before any episode was known.
+    if (anime.status === "completed" && anime.episodeCount === 0) markAllEpisodesWatched(anime.id);
+  });
+}
+
+/** Downloads the episode details. Long series take several seconds: nothing should wait for it unless asked to. */
+export async function syncEpisodes(malId: number): Promise<void> {
+  nextEpisodeSync.set(malId, Date.now() + EPISODES_RETRY_MS);
+  saveEpisodes(malId, await fetchEpisodes(malId));
+  nextEpisodeSync.set(malId, Date.now() + STALE_AFTER_MS);
+}
+
+/** Same as `syncEpisodes`, for background work: a failure is only logged and tried again later. */
+export async function syncEpisodesInBackground(malId: number): Promise<void> {
+  try {
+    await syncEpisodes(malId);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+/** Whether episode details are missing and were not just looked up. */
+export function needsEpisodeSync(anime: Anime, episodes: Episode[], now = Date.now()): boolean {
+  if (anime.airingStatus === "upcoming" || (nextEpisodeSync.get(anime.malId) ?? 0) > now) return false;
+  return episodes.length === 0 || episodes.some((e) => e.title === null);
 }
 
 /** Keeps the library status consistent with watched episodes. Call inside a transaction. */

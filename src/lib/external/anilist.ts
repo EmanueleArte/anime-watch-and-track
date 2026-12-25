@@ -123,7 +123,7 @@ function hasMalId(media: Media): media is Media & { idMal: number } {
 
 export async function searchAnime(search: string): Promise<AnimeInfo[]> {
   const res = await query(SEARCH_QUERY, { search }, searchResponseSchema);
-  // The MyAnimeList id is the library key (and the Jikan episode lookup key).
+  // The MyAnimeList id is the library key (and the Tenrai episode lookup key).
   return res.data.Page.media.filter(hasMalId).map(toAnimeInfo);
 }
 
