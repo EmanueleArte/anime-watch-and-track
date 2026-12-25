@@ -147,6 +147,22 @@ describe("streaming over the configured sites", () => {
     expect(stream).toMatchObject({ status: "ok", site: { name: "D" }, url: "https://cdn.d.test/1.mp4" });
   });
 
+  it("searches AnimeWorld by bare season number as well as by the original title", async () => {
+    const entry = (name: string, identifier: string) => ({ name, link: "show", identifier, dub: "0" });
+    const found: Record<string, unknown[]> = {
+      "Show 3": [entry("Show 3", "a1"), entry("Show 3 Part 2", "a2")],
+      "Show 3rd Season": [entry("Show 3 Part 2", "a2"), entry("Show 3 OVA", "a3")],
+    };
+    vi.stubGlobal("fetch", async (input: string) => {
+      const url = new URL(input);
+      if (url.hostname !== "a.test") throw new TypeError("fetch failed");
+      if (url.pathname === "/") return new Response('<meta id="csrf-token" content="t">');
+      return Response.json({ animes: found[url.searchParams.get("keyword")!] ?? [] });
+    });
+    const results = await searchSources("Show 3rd Season", "sub");
+    expect(results.map((r) => r.ref)).toEqual(["show.a1", "show.a2", "show.a3"]);
+  });
+
   it("does not contact disabled sites", async () => {
     const [a, b, c] = listSites();
     setSiteEnabled(a.id, false);

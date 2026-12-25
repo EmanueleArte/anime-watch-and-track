@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEpisodes, parseSearchResponse, parseStreamUrl } from "./external/animeworld.ts";
+import { parseEpisodes, parseSearchResponse, parseStreamUrl, toAnimeWorldTitle } from "./external/animeworld.ts";
 import * as unity from "./external/animeunity.ts";
 import { matchResult } from "./streaming.ts";
 
@@ -22,6 +22,20 @@ describe("parseSearchResponse", () => {
     expect(parseSearchResponse({ error: true })).toEqual([]);
     expect(parseSearchResponse(null)).toEqual([]);
   });
+});
+
+describe("toAnimeWorldTitle", () => {
+  it.each([
+    ["Kusuriya no Hitorigoto 3rd Season", "Kusuriya no Hitorigoto 3"],
+    ["Re:ZERO -Starting Life in Another World- Season 4", "Re:ZERO -Starting Life in Another World- 4"],
+    ["Tensei shitara Slime Datta Ken 2nd Season Part 2", "Tensei shitara Slime Datta Ken 2 Part 2"],
+    ["Nanbaka: Season 2", "Nanbaka 2"],
+    ["One Room Second Season", "One Room 2"],
+    ["Kingdom 4th", "Kingdom 4"],
+    ["Fruits Basket 1st Season", "Fruits Basket"],
+    ["Shingeki no Kyojin: The Final Season", "Shingeki no Kyojin: The Final Season"],
+    ["Mob Psycho 100 II", "Mob Psycho 100 II"],
+  ])("%s -> %s", (title, expected) => expect(toAnimeWorldTitle(title)).toBe(expected));
 });
 
 describe("parseEpisodes", () => {

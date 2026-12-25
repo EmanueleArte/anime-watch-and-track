@@ -131,9 +131,26 @@ export function parseSearchResponse(json: unknown): AnimeWorldResult[] {
     .filter((a) => animeRefSchema.safeParse(a.ref).success);
 }
 
-export async function searchAnimeWorld(site: Site, keyword: string): Promise<AnimeWorldResult[]> {
-  // The search API wants the cookies and CSRF token of a browsing session.
-  if (!sessionOf(site).csrf) await getHtml(site, site.url);
+const SEASON_WORDS = ["first", "second", "third", "fourth", "fifth"];
+const SEASON = new RegExp(
+  String.raw`(?:\s*[:,]|\s+-)?\s*\b(?:season\s+(\d+)|(\d+)(?:st|nd|rd|th)(?:\s+season)?|(${SEASON_WORDS.join("|")})\s+season)\b`,
+  "gi",
+);
+
+/**
+ * The title as AnimeWorld writes it, with the bare season number: "Show 3rd Season" and "Show Season 3"
+ * are "Show 3" there. First seasons have no number.
+ */
+export function toAnimeWorldTitle(title: string): string {
+  return title
+    .replace(SEASON, (_, after?: string, ordinal?: string, word?: string) => {
+      const season = word ? SEASON_WORDS.indexOf(word.toLowerCase()) + 1 : Number(after ?? ordinal);
+      return season === 1 ? "" : ` ${season}`;
+    })
+    .trim();
+}
+
+async function searchKeyword(site: Site, keyword: string): Promise<AnimeWorldResult[]> {
   const url = `${site.url}/api/search/v2?${new URLSearchParams({ keyword })}`;
   const res = await request(site, url, { method: "POST", headers: { Accept: "application/json" } });
   if (!res.ok) throw new ExternalApiError(`Ricerca ${site.name} non riuscita (${res.status})`);
@@ -142,6 +159,15 @@ export async function searchAnimeWorld(site: Site, keyword: string): Promise<Ani
   } catch (error) {
     throw new ExternalApiError(`Risposta di ${site.name} non valida`, { cause: error });
   }
+}
+
+export async function searchAnimeWorld(site: Site, keyword: string): Promise<AnimeWorldResult[]> {
+  // The search API wants the cookies and CSRF token of a browsing session.
+  if (!sessionOf(site).csrf) await getHtml(site, site.url);
+  // The original wording is searched too: some older entries still have it as their alternative title.
+  const keywords = new Set([toAnimeWorldTitle(keyword) || keyword, keyword]);
+  const results = (await Promise.all([...keywords].map((k) => searchKeyword(site, k)))).flat();
+  return [...new Map(results.map((r) => [r.ref, r])).values()];
 }
 
 const EPISODE_ITEM = /<li class="episode">\s*(<a\s+[^>]+>)/g;
