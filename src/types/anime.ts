@@ -51,13 +51,22 @@ export type Episode = EpisodeInfo & {
   watchedAt: string | null;
 };
 
-/** Streaming sites, in the order they are tried. */
-export const STREAM_PROVIDERS = ["animeworld", "animeunity"] as const;
-export type StreamProvider = (typeof STREAM_PROVIDERS)[number];
+/** Kinds of streaming site the app can read: one scraper each. */
+export const STREAM_ENGINES = ["animeworld", "animeunity"] as const;
+export type StreamEngine = (typeof STREAM_ENGINES)[number];
 
-export const STREAM_PROVIDER_LABELS: Record<StreamProvider, string> = {
+export const STREAM_ENGINE_LABELS: Record<StreamEngine, string> = {
   animeworld: "AnimeWorld",
   animeunity: "AnimeUnity",
+};
+
+/** A streaming site, managed in the settings. `url` is an origin without trailing slash. */
+export type StreamSite = {
+  id: number;
+  name: string;
+  engine: StreamEngine;
+  url: string;
+  enabled: boolean;
 };
 
 export const STREAM_LANGUAGES =["sub", "dub"] as const;

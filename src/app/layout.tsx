@@ -3,10 +3,10 @@ import { Outfit, Work_Sans } from "next/font/google";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { LayoutGridIcon, TvIcon } from "lucide-react";
+import { LayoutGridIcon, SettingsIcon, TvIcon } from "lucide-react";
 import { HeaderSearch } from "@/components/HeaderSearch";
 import { MobileNav } from "@/components/MobileNav";
-import { NavLink } from "@/components/NavLink";
+import { NavIconLink, NavLink } from "@/components/NavLink";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Toaster } from "@/components/ui/sonner";
@@ -69,6 +69,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                       La mia lista
                     </NavLink>
                     <ThemeToggle />
+                    <NavIconLink href="/settings" icon={<SettingsIcon />}>
+                      Impostazioni
+                    </NavIconLink>
                   </div>
                 </nav>
               </div>

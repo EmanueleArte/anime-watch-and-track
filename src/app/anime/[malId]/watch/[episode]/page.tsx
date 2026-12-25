@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -18,17 +20,17 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getAnimeByMalId } from "@/lib/db/queries/animes";
 import { listEpisodes } from "@/lib/db/queries/episodes";
+import { listEnabledSites } from "@/lib/db/queries/sites";
 import { ExternalApiError } from "@/lib/external/errors";
 import { getCurrentSource, resolveEpisodeStream, searchSources, type EpisodeStream, type SourceResult } from "@/lib/streaming";
 import { cn } from "@/lib/utils";
 import {
   STREAM_LANGUAGES,
   STREAM_LANGUAGE_LABELS,
-  STREAM_PROVIDER_LABELS,
   type StreamLanguage,
-  type StreamProvider,
 } from "@/types/anime";
 
 type Params = { malId: string; episode: string };
@@ -96,8 +98,10 @@ export default async function WatchPage({ params, searchParams }: Props) {
       error = errorMessage(e);
     }
   }
-  const showPicker = picking || stream?.status === "unmatched";
   const currentSource = stream && stream.status !== "unmatched" ? stream : getCurrentSource(anime.id, language);
+  // One site being down must not hide the others: after an error too, let the user pick a source.
+  const showPicker = picking || stream?.status === "unmatched" || (error !== null && listEnabledSites().length > 0);
+  const keyword = single(query.cerca).trim().slice(0, 100) || anime.title;
 
   return (
     <div className="mx-auto max-w-[960px]">
@@ -133,9 +137,14 @@ export default async function WatchPage({ params, searchParams }: Props) {
           <AlertTitle>Video non disponibile</AlertTitle>
           <AlertDescription>
             <p>{error}</p>
-            <Link href={watchHref(malId, number, language)} className="font-medium underline underline-offset-4">
-              Riprova
-            </Link>
+            <div className="flex flex-wrap gap-x-5">
+              <Link href={watchHref(malId, number, language)} className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+                Riprova
+              </Link>
+              <Link href="/settings" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4">
+                Gestisci le fonti
+              </Link>
+            </div>
           </AlertDescription>
         </Alert>
       )}
@@ -158,7 +167,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
             </EmptyMedia>
             <EmptyTitle>Episodio non ancora disponibile</EmptyTitle>
             <EmptyDescription>
-              L&apos;episodio {number} non è presente su {STREAM_PROVIDER_LABELS[stream.provider]} in {STREAM_LANGUAGE_LABELS[language]}. Se la fonte
+              L&apos;episodio {number} non è presente su {stream.site.name} in {STREAM_LANGUAGE_LABELS[language]}. Se la fonte
               è sbagliata puoi cambiarla.
             </EmptyDescription>
           </EmptyHeader>
@@ -187,7 +196,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
         {currentSource && !showPicker && (
           <p className="text-sm text-muted-foreground max-sm:w-full">
             Fonte: <span className="font-medium text-foreground">{currentSource.source.title}</span> (
-            {STREAM_PROVIDER_LABELS[currentSource.provider]}) ·{" "}
+            {currentSource.site.name}) ·{" "}
             <Link
               href={watchHref(malId, number, language, { fonte: "scegli" })}
               className="inline-flex min-h-11 items-center font-medium text-brand underline-offset-4 hover:underline"
@@ -199,15 +208,30 @@ export default async function WatchPage({ params, searchParams }: Props) {
       </div>
 
       {showPicker && (
-        <SourcePicker
-          malId={malId}
-          language={language}
-          episode={number}
-          keyword={single(query.cerca).trim().slice(0, 100) || anime.title}
-          unmatched={stream?.status === "unmatched"}
-          current={currentSource ? { provider: currentSource.provider, ref: currentSource.source.ref } : null}
-        />
+        // The search can wait for a site that is down: stream it, so the rest of the page shows at once.
+        <Suspense key={`${language}:${keyword}`} fallback={<SourcePickerSkeleton />}>
+          <SourcePicker
+            malId={malId}
+            language={language}
+            episode={number}
+            keyword={keyword}
+            unmatched={stream?.status === "unmatched"}
+            canGoBack={picking}
+            current={currentSource ? { siteId: currentSource.site.id, ref: currentSource.source.ref } : null}
+          />
+        </Suspense>
       )}
+    </div>
+  );
+}
+
+function SourcePickerSkeleton() {
+  return (
+    <div className="mt-8" role="status" aria-busy="true" aria-label="Ricerca delle fonti in corso">
+      <Skeleton className="h-7 w-44" />
+      <Skeleton className="mt-2 mb-4 h-5 w-72 max-w-full" />
+      <Skeleton className="mb-4 h-10 w-full" />
+      <Skeleton className="h-45 w-full rounded-xl" />
     </div>
   );
 }
@@ -218,6 +242,7 @@ async function SourcePicker({
   episode,
   keyword,
   unmatched,
+  canGoBack,
   current,
 }: {
   malId: number;
@@ -225,7 +250,8 @@ async function SourcePicker({
   episode: number;
   keyword: string;
   unmatched: boolean;
-  current: { provider: StreamProvider; ref: string } | null;
+  canGoBack: boolean;
+  current: { siteId: number; ref: string } | null;
 }) {
   let results: SourceResult[] = [];
   let error: string | null = null;
@@ -236,6 +262,7 @@ async function SourcePicker({
     error = errorMessage(e);
   }
   const doneHref = watchHref(malId, episode, language);
+  const siteNames = new Intl.ListFormat("it").format(listEnabledSites().map((s) => s.name));
 
   return (
     <section aria-labelledby="source-heading" className="mt-8">
@@ -245,21 +272,21 @@ async function SourcePicker({
       <p className="mt-1 mb-4 text-muted-foreground">
         {unmatched
           ? `Nessun risultato ${STREAM_LANGUAGE_LABELS[language]} corrisponde a questo anime. Cercalo e scegli quello giusto.`
-          : `Risultati ${STREAM_LANGUAGE_LABELS[language]} su AnimeWorld e AnimeUnity.`}
+          : `Risultati ${STREAM_LANGUAGE_LABELS[language]}${siteNames && ` su ${siteNames}`}.`}
       </p>
 
-      <form role="search" className="mb-4 flex gap-2 max-[420px]:flex-col" action={`/anime/${malId}/watch/${episode}`}>
+      <Form role="search" className="mb-4 flex gap-2 max-[420px]:flex-col" action={`/anime/${malId}/watch/${episode}`}>
         {language !== "sub" && <input type="hidden" name="lingua" value={language} />}
         <input type="hidden" name="fonte" value="scegli" />
         <label htmlFor="source-search" className="sr-only">
-          Titolo da cercare su AnimeWorld e AnimeUnity
+          Titolo da cercare
         </label>
         <Input id="source-search" name="cerca" defaultValue={keyword} className="h-10 flex-1" autoComplete="off" />
         <Button type="submit" variant="outline" size="lg">
           <SearchIcon data-icon="inline-start" />
           Cerca
         </Button>
-      </form>
+      </Form>
 
       {error && (
         <Alert variant="destructive" className="border-destructive/30 bg-destructive/10">
@@ -277,7 +304,7 @@ async function SourcePicker({
             <EmptyTitle>Nessun risultato per &ldquo;{keyword}&rdquo;</EmptyTitle>
             <EmptyDescription>Prova il titolo giapponese, quello inglese o meno parole.</EmptyDescription>
           </EmptyHeader>
-          {!unmatched && (
+          {canGoBack && (
             <EmptyContent>
               <Button asChild variant="outline">
                 <Link href={doneHref}>Torna al video</Link>
@@ -290,23 +317,23 @@ async function SourcePicker({
         <Card className="gap-0 py-0 shadow-sm">
           <ul className="divide-y">
             {results.map((r) => {
-              const isCurrent = r.provider === current?.provider && r.ref === current.ref;
+              const isCurrent = r.site.id === current?.siteId && r.ref === current.ref;
               return (
               <li
-                key={`${r.provider}:${r.ref}`}
+                key={`${r.site.id}:${r.ref}`}
                 className={cn("flex min-h-15 items-center gap-3 px-3.5 py-2 sm:gap-4 sm:px-4", isCurrent && "bg-brand-soft/60")}
               >
                 <div className="min-w-0 flex-1">
                   <p className="font-medium break-words">{r.title}</p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
-                    <Badge variant="secondary">{STREAM_PROVIDER_LABELS[r.provider]}</Badge>
+                    <Badge variant="secondary">{r.site.name}</Badge>
                     {r.episodes && <span>{r.episodes} episodi</span>}
                   </p>
                 </div>
                 <SourceChoiceForm
                   malId={malId}
                   language={language}
-                  provider={r.provider}
+                  siteId={r.site.id}
                   source={{ ref: r.ref, title: r.title }}
                   doneHref={doneHref}
                   current={isCurrent}

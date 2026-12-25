@@ -1,10 +1,10 @@
 import "server-only";
 import { z } from "zod";
+import type { StreamSite } from "@/types/anime";
 import { ExternalApiError, NotFoundError } from "./errors.ts";
 
 // AnimeUnity scraper, ported from the aw-cli provider (github.com/fexh10/aw-cli).
-// The domain changes often: override it with ANIMEUNITY_URL.
-const BASE_URL = (process.env.ANIMEUNITY_URL || "https://www.animeunity.so").replace(/\/+$/, "");
+// The domain changes often: sites and their addresses are managed in the settings.
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 // info_api returns at most this many episodes per request.
@@ -23,12 +23,21 @@ export type AnimeUnityResult = {
   episodes: string | null;
 };
 
-// Session state shared across requests (and hot reloads): cookies set by the site and its CSRF token.
-type Session = { cookies: Map<string, string>; csrf: string | null };
-const g = globalThis as unknown as { animeunitySession?: Session };
-const session = (g.animeunitySession ??= { cookies: new Map(), csrf: null });
+/** The site to read: requests go to its address, error messages use its name. */
+type Site = Pick<StreamSite, "name" | "url">;
 
-function storeCookies(res: Response): void {
+// Session state per site address, shared across requests (and hot reloads): cookies set by the site and its CSRF token.
+type Session = { cookies: Map<string, string>; csrf: string | null };
+const g = globalThis as unknown as { animeunitySessions?: Map<string, Session> };
+const sessions = (g.animeunitySessions ??= new Map());
+
+function sessionOf(site: Site): Session {
+  let session = sessions.get(site.url);
+  if (!session) sessions.set(site.url, (session = { cookies: new Map(), csrf: null }));
+  return session;
+}
+
+function storeCookies(session: Session, res: Response): void {
   for (const line of res.headers.getSetCookie()) {
     const [pair] = line.split(";");
     const eq = pair.indexOf("=");
@@ -36,10 +45,11 @@ function storeCookies(res: Response): void {
   }
 }
 
-async function request(url: string, init: RequestInit = {}): Promise<Response> {
+async function request(site: Site, url: string, init: RequestInit = {}): Promise<Response> {
+  const session = sessionOf(site);
   const headers = new Headers(init.headers);
   headers.set("User-Agent", USER_AGENT);
-  headers.set("Referer", `${BASE_URL}/`);
+  headers.set("Referer", `${site.url}/`);
   if (session.cookies.size) headers.set("Cookie", [...session.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
   if (session.csrf) headers.set("X-CSRF-TOKEN", session.csrf);
 
@@ -47,32 +57,33 @@ async function request(url: string, init: RequestInit = {}): Promise<Response> {
   try {
     res = await fetch(url, { ...init, headers, cache: "no-store", signal: AbortSignal.timeout(15_000) });
   } catch (error) {
-    throw new ExternalApiError("AnimeUnity non raggiungibile, riprova tra poco", { cause: error });
+    throw new ExternalApiError(`${site.name} non raggiungibile, riprova tra poco`, { cause: error });
   }
-  storeCookies(res);
+  storeCookies(session, res);
   return res;
 }
 
 const CSRF_TOKEN = /<meta[^>]*name="csrf-token"[^>]*content="([^"]*)"/;
 
 /** Loads the home page to get the session cookie and CSRF token the API calls need. */
-async function startSession(): Promise<void> {
+async function startSession(site: Site): Promise<void> {
+  const session = sessionOf(site);
   session.cookies.clear();
   session.csrf = null;
-  const res = await request(BASE_URL);
-  if (!res.ok) throw new ExternalApiError(`AnimeUnity ha risposto ${res.status}, riprova tra poco`);
+  const res = await request(site, site.url);
+  if (!res.ok) throw new ExternalApiError(`${site.name} ha risposto ${res.status}, riprova tra poco`);
   const csrf = CSRF_TOKEN.exec(await res.text())?.[1];
-  if (!csrf) throw new ExternalApiError("Sessione AnimeUnity non valida, riprova tra poco");
+  if (!csrf) throw new ExternalApiError(`Sessione ${site.name} non valida, riprova tra poco`);
   session.csrf = csrf;
 }
 
 /** API request inside a session; an expired session (419) is renewed once. */
-async function api(url: string, init: RequestInit = {}): Promise<Response> {
-  if (!session.csrf) await startSession();
-  let res = await request(url, init);
+async function api(site: Site, url: string, init: RequestInit = {}): Promise<Response> {
+  if (!sessionOf(site).csrf) await startSession(site);
+  let res = await request(site, url, init);
   if (res.status === 419) {
-    await startSession();
-    res = await request(url, init);
+    await startSession(site);
+    res = await request(site, url, init);
   }
   return res;
 }
@@ -118,17 +129,17 @@ export function parseSearchResponse(json: unknown): AnimeUnityResult[] {
   });
 }
 
-export async function searchAnimeUnity(keyword: string): Promise<AnimeUnityResult[]> {
-  const res = await api(`${BASE_URL}/livesearch`, {
+export async function searchAnimeUnity(site: Site, keyword: string): Promise<AnimeUnityResult[]> {
+  const res = await api(site, `${site.url}/livesearch`, {
     method: "POST",
     headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
     body: new URLSearchParams({ title: keyword }),
   });
-  if (!res.ok) throw new ExternalApiError(`Ricerca AnimeUnity non riuscita (${res.status})`);
+  if (!res.ok) throw new ExternalApiError(`Ricerca ${site.name} non riuscita (${res.status})`);
   try {
     return parseSearchResponse(await res.json());
   } catch (error) {
-    throw new ExternalApiError("Risposta di AnimeUnity non valida", { cause: error });
+    throw new ExternalApiError(`Risposta di ${site.name} non valida`, { cause: error });
   }
 }
 
@@ -143,26 +154,26 @@ export function parseEpisodes(json: unknown): Map<string, string> {
   return new Map(parsed.success ? parsed.data.episodes.map((e) => [String(e.number), String(e.id)]) : []);
 }
 
-async function apiJson(url: string, what: string): Promise<unknown> {
-  const res = await api(url, { headers: { Accept: "application/json" } });
-  if (res.status === 404) throw new NotFoundError("Pagina AnimeUnity non trovata");
-  if (!res.ok) throw new ExternalApiError(`${what} AnimeUnity non disponibile (${res.status})`);
+async function apiJson(site: Site, url: string, what: string): Promise<unknown> {
+  const res = await api(site, url, { headers: { Accept: "application/json" } });
+  if (res.status === 404) throw new NotFoundError(`Pagina ${site.name} non trovata`);
+  if (!res.ok) throw new ExternalApiError(`${what} ${site.name} non disponibile (${res.status})`);
   try {
     return await res.json();
   } catch (error) {
-    throw new ExternalApiError("Risposta di AnimeUnity non valida", { cause: error });
+    throw new ExternalApiError(`Risposta di ${site.name} non valida`, { cause: error });
   }
 }
 
-export async function fetchEpisodes(ref: string): Promise<Map<string, string>> {
+export async function fetchEpisodes(site: Site, ref: string): Promise<Map<string, string>> {
   const id = animeUnityRefSchema.parse(ref);
-  const info = infoSchema.safeParse(await apiJson(`${BASE_URL}/info_api/${id}/`, "Anime"));
+  const info = infoSchema.safeParse(await apiJson(site, `${site.url}/info_api/${id}/`, "Anime"));
   const total = Math.min(info.success ? (info.data.episodes_count ?? 0) : 0, MAX_EPISODES);
 
   const episodes = new Map<string, string>();
   for (let start = 0; start <= total; start += CHUNK) {
     const range = new URLSearchParams({ start_range: String(start), end_range: String(Math.min(start + CHUNK - 1, total)) });
-    const chunk = parseEpisodes(await apiJson(`${BASE_URL}/info_api/${id}/1?${range}`, "Episodi"));
+    const chunk = parseEpisodes(await apiJson(site, `${site.url}/info_api/${id}/1?${range}`, "Episodi"));
     for (const [num, episodeId] of chunk) episodes.set(num, episodeId);
   }
   return episodes;
@@ -182,25 +193,25 @@ export function parseStreamUrl(html: string): string | null {
 }
 
 /** Direct video file URL for an episode embed id. */
-export async function fetchStreamUrl(episodeId: string): Promise<string> {
-  const embed = await api(`${BASE_URL}/embed-url/${animeUnityRefSchema.parse(episodeId)}`);
-  if (!embed.ok) throw new ExternalApiError(`Player AnimeUnity non disponibile (${embed.status})`);
+export async function fetchStreamUrl(site: Site, episodeId: string): Promise<string> {
+  const embed = await api(site, `${site.url}/embed-url/${animeUnityRefSchema.parse(episodeId)}`);
+  if (!embed.ok) throw new ExternalApiError(`Player ${site.name} non disponibile (${embed.status})`);
   const iframe = (await embed.text()).trim();
   // The embed host is a third-party CDN: only follow a plain https link.
-  if (!/^https:\/\/[^\s"'<>]+$/.test(iframe)) throw new ExternalApiError("Player AnimeUnity non valido");
+  if (!/^https:\/\/[^\s"'<>]+$/.test(iframe)) throw new ExternalApiError(`Player ${site.name} non valido`);
 
   let page: Response;
   try {
     page = await fetch(iframe, {
-      headers: { "User-Agent": USER_AGENT, Referer: `${BASE_URL}/` },
+      headers: { "User-Agent": USER_AGENT, Referer: `${site.url}/` },
       cache: "no-store",
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
-    throw new ExternalApiError("Player AnimeUnity non raggiungibile", { cause: error });
+    throw new ExternalApiError(`Player ${site.name} non raggiungibile`, { cause: error });
   }
-  if (!page.ok) throw new ExternalApiError(`Player AnimeUnity non disponibile (${page.status})`);
+  if (!page.ok) throw new ExternalApiError(`Player ${site.name} non disponibile (${page.status})`);
   const stream = parseStreamUrl(await page.text());
-  if (!stream) throw new ExternalApiError("Video non trovato su AnimeUnity");
+  if (!stream) throw new ExternalApiError(`Video non trovato su ${site.name}`);
   return stream;
 }

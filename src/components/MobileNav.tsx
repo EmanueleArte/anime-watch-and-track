@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGridIcon, PlusIcon } from "lucide-react";
+import { LayoutGridIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -15,6 +15,7 @@ export function MobileNav() {
   const tabs = [
     { href: "/", label: "La mia lista", icon: <LayoutGridIcon />, active: pathname === "/" },
     { href: "/search", label: "Aggiungi", icon: <PlusIcon />, active: pathname === "/search" },
+    { href: "/settings", label: "Impostazioni", icon: <SettingsIcon />, active: pathname === "/settings" },
   ];
 
   return (
