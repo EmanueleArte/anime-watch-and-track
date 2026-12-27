@@ -28,7 +28,7 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
 
   return (
     <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
-      <form action={refreshAction} className="min-w-0 max-sm:w-full sm:contents">
+      <form action={refreshAction} className="contents">
         <SubmitButton variant="outline" size="lg" pendingLabel="Aggiorno…">
           <RefreshCwIcon data-icon="inline-start" />
           Aggiorna dati
@@ -36,7 +36,7 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
       </form>
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="destructive" size="lg" className="h-full w-full min-w-0">
+          <Button variant="destructive" size="lg" className="shrink-0">
             <Trash2Icon data-icon="inline-start" />
             Rimuovi
           </Button>
