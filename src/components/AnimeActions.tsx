@@ -37,14 +37,14 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button variant="destructive" size="lg">
-            <Trash2Icon data-icon="inline-start" />
+            <Trash2Icon className="h-4 w-4 shrink-0" data-icon="inline-start" />
             Rimuovi
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogMedia className="bg-destructive/10 text-destructive">
-              <Trash2Icon />
+              <Trash2Icon className="h-5 w-5"/>
             </AlertDialogMedia>
             <AlertDialogTitle>Rimuovere dalla lista?</AlertDialogTitle>
             <AlertDialogDescription>
