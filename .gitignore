@@ -8,3 +8,5 @@ next-env.d.ts
 data/*.db
 *.db-wal
 *.db-shm
+
+.DS_Store
