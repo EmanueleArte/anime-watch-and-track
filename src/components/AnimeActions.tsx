@@ -36,7 +36,7 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
       </form>
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="destructive" size="lg" className="shrink-0">
+          <Button variant="destructive" size="lg" className="h-10 shrink-0">
             <Trash2Icon data-icon="inline-start" />
             Rimuovi
           </Button>
