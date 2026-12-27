@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { refreshAnimeAction, removeAnimeAction } from "@/actions/anime";
@@ -26,6 +26,8 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
     return state;
   }, null);
 
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
   return (
     <div className="flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2">
       <form action={refreshAction} className="contents">
@@ -34,13 +36,11 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
           Aggiorna dati
         </SubmitButton>
       </form>
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button variant="destructive" size="lg" className="h-10 shrink-0">
-            <Trash2Icon data-icon="inline-start" />
-            Rimuovi
-          </Button>
-        </AlertDialogTrigger>
+      <Button variant="destructive" size="lg" onClick={() => setConfirmOpen(true)}>
+        <Trash2Icon data-icon="inline-start" />
+        Rimuovi
+      </Button>
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogMedia className="bg-destructive/10 text-destructive">
