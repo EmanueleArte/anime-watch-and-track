@@ -55,7 +55,7 @@ export function AnimeActions({ malId, title }: { malId: number; title: string })
           <form action={removeAnimeAction.bind(null, malId)} className="contents">
             <AlertDialogFooter>
               <AlertDialogCancel>Annulla</AlertDialogCancel>
-              <SubmitButton variant="destructive" pendingLabel="Rimuovo…">
+              <SubmitButton variant="destructive" className="h-full" pendingLabel="Rimuovo…">
                 Rimuovi
               </SubmitButton>
             </AlertDialogFooter>
